@@ -10,7 +10,7 @@ Parameters:
       - test
       - prod
     Description: The deployment environment
-  
+
   VpcId:
     Type: AWS::EC2::VPC::Id
     Description: ID of the existing company VPC

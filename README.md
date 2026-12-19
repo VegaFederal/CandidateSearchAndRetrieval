@@ -1,66 +1,168 @@
-# AWS Project Template
+# CSAR: Cleared Candidate Resume Database
 
-A comprehensive template repository to help developers quickly start new AWS projects with best practices built-in.
+Internal, access-controlled, searchable database of TS-cleared candidate resumes. Recruiters bulk-upload historical resumes, the system extracts name, contact, location, clearance, skills, and work history, and recruiters search with relevance-ranked results. Phase 2 (ATS and public job board) reuses the same API and data model.
 
-## Features
+Full scope, requirements, data model, and timeline: [REQUIREMENTS.md](REQUIREMENTS.md).
 
-- Infrastructure as Code (IaC) using AWS CloudFormation or Terraform
-- CI/CD pipeline configuration
-- Security best practices
-- Logging and monitoring setup
-- Cost optimization guidelines
-- Project structure for common application types
+## Status
 
-## Getting Started
+Infrastructure and CI/CD scaffolding are in place. The application is a placeholder: one example Lambda behind an HTTP API and a static `index.html`. Phase 1 features (ingestion, parsing, search, auth) are not implemented yet.
 
-1. Click the "Use this template" button on GitHub to create a new repository based on this template
-2. Clone your new repository
-3. Run the initialization script: `./scripts/init.sh`
-4. Follow the prompts to customize your project
-5. Start building your application!
+## Target architecture (Phase 1)
 
-`init.sh` asks for two independent settings:
+```mermaid
+flowchart LR
+    web["Recruiter web app"] --> api
+    bulk["Admin bulk import"] --> api
+    board["Public job board (Phase 2)"] -.-> api
+    api["API service<br/>SSO and roles, search and ranking, audit log"]
+    api -->|queues new files| worker["Ingestion worker<br/>malware scan, text extraction and OCR,<br/>field and skill extraction"]
+    api --> stores
+    worker --> stores
+    subgraph stores["Encrypted data stores"]
+        files[("File storage")]
+        pg[("PostgreSQL")]
+        idx[("OpenSearch")]
+    end
+```
 
-- **Infrastructure type** (`CF`/`TF`) — which IaC tool provisions your infrastructure. **Picking one deletes the `infrastructure/` subdirectory for the other** (choosing `CF` removes `infrastructure/terraform`, and vice versa), so make sure you've settled on one before running it.
-- **Application type** (`serverless`/`container`/`ec2`, optional) — how your application workload deploys. Only `serverless` has an automated deploy/destroy path today; `container` and `ec2` just generate local scaffolding (`docker-compose.yml`, `scripts/user-data.sh`) for you to build out yourself.
+| Layer                   | Choice                                             |
+| ----------------------- | -------------------------------------------------- |
+| Front end               | React, TypeScript                                  |
+| API and worker          | Python (FastAPI), Celery with Redis or cloud queue |
+| Text extraction and OCR | Apache Tika, Tesseract                             |
+| Field extraction        | Rules and skills dictionary, spaCy                 |
+| Database                | PostgreSQL                                         |
+| Search                  | OpenSearch                                         |
+| File storage            | Encrypted object storage (S3)                      |
+| Sign-in                 | SSO via company IdP (Entra ID or Okta)             |
+| Deployment              | Docker containers, CI-built                        |
 
-Both are written to `config/project-config.json`, which every workflow reads to decide what to deploy or destroy — commit it once `init.sh` has run.
+## Repository layout
 
-`init.sh` also prompts for the AWS region, VPC ID, and subnet IDs to deploy into. These default to the corporate dev account's values in `scripts/org-defaults.env` — press Enter to accept them, or type something else if a project genuinely needs a different VPC. Project name and infrastructure type have no default and must be entered.
+| Path                             | Contents                                                          |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `infrastructure/cloudformation/` | `main-template.yaml` and nested stacks in `templates/`            |
+| `src/lambda/example-function/`   | Example Lambda handler (Node.js 22)                               |
+| `src/frontend/`                  | Static site, synced to the website bucket on deploy               |
+| `tests/unit/`                    | Jest unit tests                                                   |
+| `scripts/compute-deploy-name.sh` | Deterministic per-branch resource name                            |
+| `scripts/org-defaults.env`       | Default region, VPC, and subnet IDs                               |
+| `config/project-config.json`     | Settings read by every workflow                                   |
+| `.github/workflows/`             | `main.yml`, `pull-request.yml`, `manual-destroy.yml`              |
+| `.github/actions/`               | Composite actions: `destroy-cloudformation`, `destroy-serverless` |
+| `docs/`                          | Architecture and deployment docs                                  |
 
-If you picked Terraform, there's one more one-time step: run `./scripts/setup-terraform-backend.sh` to create the S3 bucket and DynamoDB lock table Terraform state lives in, then commit the `infrastructure/terraform/backend.hcl` it generates. Deploys will fail without it — Terraform has nowhere to store or lock state otherwise.
+## Local development
+
+Requires Node.js 22.
+
+```bash
+npm ci
+npm run lint        # eslint .
+npm run format      # prettier --check .
+npm run format:fix  # prettier --write .
+npm test            # jest
+```
+
+CloudFormation lint (matches CI):
+
+```bash
+pip install cfn-lint
+cfn-lint $(find infrastructure/cloudformation -name '*.yaml')
+```
+
+## CloudFormation
+
+`main-template.yaml` deploys three nested stacks. Templates are uploaded to S3 and referenced by `TemplateURL`.
+
+**Parameters**
+
+| Parameter        | Description                                       |
+| ---------------- | ------------------------------------------------- |
+| `Environment`    | `dev`, `test`, or `prod`. Pipeline passes `dev`.  |
+| `VpcId`          | Existing company VPC                              |
+| `TemplateBucket` | S3 bucket holding nested templates and Lambda zip |
+| `DeploymentName` | Per-branch resource prefix (see Naming)           |
+
+**Nested stacks**
+
+| Stack                 | Template               | Resources                                                                                                                                    |
+| --------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SecurityGroupsStack` | `security-groups.yaml` | `WebServerSecurityGroup` (80/443 inbound). Exported, not attached to any resource yet.                                                       |
+| `ApiStack`            | `api.yaml`             | Lambda (`nodejs22.x`), execution role, log group, HTTP API with `ANY /` and `ANY /{proxy+}` to the Lambda, `$default` stage with auto-deploy |
+| `StaticWebsiteStack`  | `static-website.yaml`  | S3 bucket (AES256, versioned), CloudFront with OAC, default behavior to S3, `/api/*` behavior to the API origin                              |
+
+**Stack outputs:** `WebsiteBucketName`, `CloudFrontDistributionDomainName`, `WebsiteUrl`, `ApiEndpoint`, `WebServerSecurityGroupId`.
+
+Manual deploy:
+
+```bash
+aws cloudformation deploy \
+  --template-file infrastructure/cloudformation/main-template.yaml \
+  --stack-name <deployment-name> \
+  --parameter-overrides \
+    Environment=dev \
+    VpcId=<vpc-id> \
+    TemplateBucket=<bucket> \
+    DeploymentName=<deployment-name> \
+  --capabilities CAPABILITY_NAMED_IAM
+```
+
+Nested templates must be in `s3://<bucket>/templates/` and the Lambda zip at `s3://<bucket>/lambda/example-function.zip` first. Normally the pipeline does this.
 
 ## CI/CD
 
-`main` is treated as the parent dev/integration branch, not a hands-off branch — merging a feature branch into it redeploys `main`'s own environment with the newly-merged code, right alongside tearing down the feature branch's environment.
+### Workflows
 
-- `main.yml` deploys a `dev` environment on every push, including to `main`, and destroys the *feature branch's* environment (and deletes the branch itself) when its PR is merged to `main` — deploy and destroy fire independently and target different environments, so they don't conflict on the same merge
-- `pull-request.yml` runs tests/lint/security-scan/infrastructure validation on pull requests to `main`
-- `manual-destroy.yml` is a manually-triggered teardown of the `dev` or `prod` environment, gated behind typing `DESTROY` to confirm
+| Workflow             | Trigger                                                             | Jobs                                                                                                       |
+| -------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `pull-request.yml`   | PR to `main`                                                        | test, lint (ESLint, Prettier), security-scan (Trivy), infrastructure-validation (cfn-lint, Checkov), build |
+| `main.yml`           | Push (except `dependabot/**`), PR closed to `main`, manual dispatch | `lint` then `deploy` on push or dispatch `deploy`; `cleanup` on merged PR or dispatch `cleanup`            |
+| `manual-destroy.yml` | Manual dispatch                                                     | Destroys `dev` or `prod` after typing `DESTROY`; runs in the matching GitHub Environment                   |
 
-Deployment happens exclusively through these workflows — there's no local deploy script. Use `main.yml`'s manual dispatch (`action: deploy`) if you need to trigger a deploy outside of a push.
+### Deploy (`main.yml`)
 
-Every branch — `main` included — gets its own isolated environment, named `<repo>-<branch>-<hash>` (see `scripts/compute-deploy-name.sh`; `<repo>` is the GitHub repository name, not the free-text project name from `init.sh`) — short enough to fit AWS's tightest resource-name limits, and collision-safe even when two branch names are long and nearly identical. This one computed name is used consistently for the CloudFormation stack, the Terraform state file, the Serverless stage, and every named resource within them (security group, S3 bucket, Lambda, API Gateway, ...), so a branch's resources are easy to find and never collide with another branch's.
+1. `lint`: `npm run lint`, `npm run format`, `cfn-lint`. Failure blocks deploy.
+2. Read `config/project-config.json` (`infraType`, `applicationType`, `vpcId`).
+3. Compute `DEPLOY_NAME`.
+4. Create `${DEPLOY_NAME}-templates-<timestamp>` bucket; upload nested templates and the zipped Lambda.
+5. `aws cloudformation deploy` with `CAPABILITY_NAMED_IAM`.
+6. Sync `src/frontend/` to the website bucket and print the CloudFront URL.
+7. If `applicationType` is `serverless`, run `serverless deploy`. It is empty in this repo, so the step is skipped.
 
-Destroy still needs the merged branch's name specifically (a plain push to `main` doesn't carry which branch was just merged into it, but a closed PR does), so the destroy-and-delete-branch side triggers on a **merged pull request** rather than push-to-main. A direct push to `main` that bypasses a PR redeploys `main` as usual, but won't trigger the feature-branch cleanup — enable branch protection requiring PRs into `main` if you want that guaranteed.
+### Cleanup
 
-See `docs/deployment/ci-cd-pipeline.md` for the full picture.
+Runs when a PR to `main` is merged, or on manual dispatch with `action: cleanup`. It recomputes `DEPLOY_NAME` from the PR head branch, destroys the Serverless stack (if used), empties the website and template buckets, deletes the CloudFormation stack, then deletes the merged branch (PR trigger only).
 
-## Directory Structure
+### Naming
 
-- `/infrastructure` - CloudFormation/Terraform templates (`init.sh` removes whichever one you don't pick)
-- `/src` - Application source code
-- `/tests` - Test files — a starting point, empty until you add your own
-- `/scripts` - Utility scripts
-- `/docs` - Documentation
-- `/config` - Configuration files, created by `init.sh`
-- `/.github` - GitHub Actions workflows
+`scripts/compute-deploy-name.sh <repo> <branch>` returns `<repo[:8]>-<branch-slug>-<sha256(branch)[:8]>`, max 24 characters. Prod is `<repo[:8]>-prod`. The CloudFormation stack, nested-stack resources, and S3 buckets all use it, so deploy and destroy derive the same name independently.
 
-## Documentation
+### Concurrency and permissions
 
-See the `/docs` directory for detailed documentation on:
-- Architecture patterns
-- Deployment procedures
-- Security guidelines
-- Cost optimization
-- Troubleshooting
+- `main.yml` and `manual-destroy.yml` (dev) share the concurrency group `deploy-<branch>` with `cancel-in-progress: false`.
+- `pull-request.yml` cancels superseded runs per PR.
+- Default `permissions: contents: read`. `security-scan` adds `security-events: write`; `cleanup` adds `contents: write`.
+
+### Configuration
+
+`config/project-config.json`:
+
+| Key               | Used for                                                                     |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `infraType`       | `cloudformation`                                                             |
+| `applicationType` | `serverless`, `container`, `ec2`, or empty. Empty skips the app-layer steps. |
+| `awsRegion`       | Region metadata                                                              |
+| `vpcId`           | Passed to the stack as `VpcId`                                               |
+| `subnetIds`       | Not used by any current step                                                 |
+
+Repository secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_REGION` (default `us-east-1`). GitHub Environments `dev` and `prod` are used by `manual-destroy.yml`.
+
+## Docs
+
+- [REQUIREMENTS.md](REQUIREMENTS.md)
+- [docs/deployment/ci-cd-pipeline.md](docs/deployment/ci-cd-pipeline.md)
+- [docs/architecture/best-practices.md](docs/architecture/best-practices.md)
+- [docs/architecture/vpc-integration.md](docs/architecture/vpc-integration.md)
+- [infrastructure/cloudformation/README.md](infrastructure/cloudformation/README.md)

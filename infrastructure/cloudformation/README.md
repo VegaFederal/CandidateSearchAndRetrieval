@@ -21,8 +21,9 @@ aws cloudformation deploy \
   --parameter-overrides \
       Environment=dev \
       VpcId=vpc-12345678 \
-      SubnetIds=subnet-12345678,subnet-87654321 \
-  --capabilities CAPABILITY_IAM
+      TemplateBucket=my-template-bucket \
+      DeploymentName=my-web-app \
+  --capabilities CAPABILITY_NAMED_IAM
 ```
 
 ## Benefits of Nested Templates

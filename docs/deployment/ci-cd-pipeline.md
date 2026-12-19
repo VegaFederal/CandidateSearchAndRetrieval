@@ -16,14 +16,14 @@ This template's pipeline deploys and destroys a `dev` environment per branch, in
 
 Every deploy/destroy step branches on two independent settings read from `config/project-config.json` (written by `scripts/init.sh`):
 
-- **`infraType`** — `cloudformation` or `terraform`. Chooses which IaC tool provisions the shared network-facing infrastructure (security group, website hosting via CloudFront/S3, the example Lambda + API Gateway behind it).
+- **`infraType`** — `cloudformation`. The IaC tool that provisions the shared network-facing infrastructure (security group, website hosting via CloudFront/S3, the example Lambda + API Gateway behind it).
 - **`applicationType`** — `serverless`, `container`, or `ec2` (optional). Chooses how the application workload itself gets deployed. Only `serverless` is automated today (via the Serverless Framework); `container` and `ec2` generate local scaffolding (`docker-compose.yml`, `scripts/user-data.sh`) but have no automated deploy/destroy step yet — the pipeline logs an explicit warning rather than silently skipping.
 
 ### Per-branch naming
 
-Every branch's dev environment — `main`'s included — is named `<repo>-<branch>-<hash>` — computed once by `scripts/compute-deploy-name.sh` and used consistently as the CloudFormation stack name, the Terraform state key, the Serverless stage, and every named resource inside them (security group, S3 bucket, Lambda, API Gateway, and so on). `<repo>` is the GitHub repository name itself, not `config/project-config.json`'s free-text `projectName` — this keeps the deployment name tied to something stable and guaranteed-unique-per-repo rather than a value someone typed into `init.sh` that could drift or collide across projects. The name is deliberately short (24 characters), comfortably under the tightest naming limit any resource in this template currently hits (~64 characters, for Lambda function/IAM role names), leaving headroom for whatever's added later. A raw `<repo>-<branch>` concatenation would still blow past a tighter limit like the 32-character cap on an ALB name, if one's ever added back — and truncating alone isn't safe either: two branches with a long shared prefix (`feature/add-login-oauth` vs. `feature/add-login-saml`) would truncate to the same string and silently deploy over each other. The trailing 8-character hash is computed from the *full* branch name before truncation, so it stays unique regardless of how similar or long two branch names are.
+Every branch's dev environment — `main`'s included — is named `<repo>-<branch>-<hash>` — computed once by `scripts/compute-deploy-name.sh` and used consistently as the CloudFormation stack name, the Serverless stage, and every named resource inside them (security group, S3 bucket, Lambda, API Gateway, and so on). `<repo>` is the GitHub repository name itself, not `config/project-config.json`'s free-text `projectName` — this keeps the deployment name tied to something stable and guaranteed-unique-per-repo rather than a value someone typed into `init.sh` that could drift or collide across projects. The name is deliberately short (24 characters), comfortably under the tightest naming limit any resource in this template currently hits (~64 characters, for Lambda function/IAM role names), leaving headroom for whatever's added later. A raw `<repo>-<branch>` concatenation would still blow past a tighter limit like the 32-character cap on an ALB name, if one's ever added back — and truncating alone isn't safe either: two branches with a long shared prefix (`feature/add-login-oauth` vs. `feature/add-login-saml`) would truncate to the same string and silently deploy over each other. The trailing 8-character hash is computed from the _full_ branch name before truncation, so it stays unique regardless of how similar or long two branch names are.
 
-Deploy and destroy each compute this name independently from the branch name available to them — they never look it up or pass it between runs. Destroy specifically needs the *feature* branch's name, and a plain push to `main` doesn't carry which branch was just merged into it — but a closed PR does (`github.event.pull_request.head.ref`). That's why the feature-branch teardown triggers on a **merged pull request** rather than push-to-main, even though the redeploy of `main` itself is a plain push trigger. A direct push to `main` that bypasses a PR still redeploys `main` as usual, but won't trigger the feature-branch cleanup or its branch deletion.
+Deploy and destroy each compute this name independently from the branch name available to them — they never look it up or pass it between runs. Destroy specifically needs the _feature_ branch's name, and a plain push to `main` doesn't carry which branch was just merged into it — but a closed PR does (`github.event.pull_request.head.ref`). That's why the feature-branch teardown triggers on a **merged pull request** rather than push-to-main, even though the redeploy of `main` itself is a plain push trigger. A direct push to `main` that bypasses a PR still redeploys `main` as usual, but won't trigger the feature-branch cleanup or its branch deletion.
 
 `prod` isn't part of this scheme — nothing in this template deploys it automatically (see Environment Configuration below), so `manual-destroy.yml`'s `prod` option targets a fixed `<repo>-prod` name instead of a branch-derived one.
 
@@ -54,7 +54,7 @@ For projects that prefer using AWS native services instead of GitHub Actions:
    - Source: CodeCommit or GitHub connection
    - Build: CodeBuild project
    - Test: CodeBuild project with test commands
-   - Deploy: CloudFormation/Terraform deployment
+   - Deploy: CloudFormation deployment
 
 This template doesn't include a starter CodePipeline/CodeBuild template — building this out means replacing the GitHub Actions workflows above from scratch, not layering on top of them.
 
@@ -131,6 +131,6 @@ Monitor deployments using:
 Common issues and solutions:
 
 1. **Failed builds**: Check build logs for compilation errors or failed tests
-2. **Deployment failures**: Verify IAM permissions and CloudFormation/Terraform templates
+2. **Deployment failures**: Verify IAM permissions and CloudFormation templates
 3. **Timeout issues**: Increase timeout settings for long-running deployments
 4. **Resource conflicts**: Use logical IDs consistently to avoid duplicate resource creation

@@ -1,0 +1,11 @@
+{
+  "projectName": "CSAR",
+  "description": "Resume candidate search, retrieval, and tracking system with a smart search that will take in a job description and list out potential candidates for contact",
+  "infraType": "cloudformation",
+  "applicationType": "",
+  "awsRegion": "us-east-1",
+  "vpcId": "vpc-03de7ad5a4c7c1822",
+  "subnetIds": "subnet-02615277a84a5fcb4,subnet-005d1ad197eb59c2b",
+  "githubRepo": "https://github.com/VegaFederal/CandidateSearchAndRetrieval.git",
+  "createdAt": "2026-12-19T14:46:07Z"
+}

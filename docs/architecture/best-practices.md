@@ -46,7 +46,7 @@ This document outlines the recommended best practices for AWS architecture desig
 
 ## Operational Excellence Best Practices
 
-1. **Perform operations as code**: Define your infrastructure using CloudFormation or Terraform
+1. **Perform operations as code**: Define your infrastructure using CloudFormation
 2. **Make frequent, small, reversible changes**: Minimize the scope of changes to reduce risk
 3. **Refine operations procedures frequently**: Evolve your procedures as your workload evolves
 4. **Anticipate failure**: Test your failure scenarios and validate your understanding of their impact
@@ -55,26 +55,31 @@ This document outlines the recommended best practices for AWS architecture desig
 ## Service-Specific Best Practices
 
 ### Amazon EC2
+
 - Use instance metadata service for accessing instance-specific data
 - Use Spot Instances for flexible, fault-tolerant workloads
 - Use Auto Scaling Groups for high availability and elasticity
 
 ### Amazon S3
+
 - Use versioning to preserve, retrieve, and restore every version of objects
 - Use lifecycle policies to transition objects to lower-cost storage classes
 - Use server-side encryption for sensitive data
 
 ### Amazon RDS
+
 - Use Multi-AZ deployments for high availability
 - Use Read Replicas for read scaling
 - Use automated backups and snapshots for point-in-time recovery
 
 ### AWS Lambda
+
 - Keep functions small and focused on a single task
 - Minimize cold starts by optimizing function size and runtime
 - Reuse execution context to improve performance
 
 ### Amazon DynamoDB
+
 - Design tables with access patterns in mind
 - Use sparse indexes to minimize storage and throughput costs
 - Use on-demand capacity mode for unpredictable workloads
