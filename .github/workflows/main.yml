@@ -4,15 +4,15 @@ on:
   push:
     # Dependabot branches don't need a full AWS deploy attempt — they get
     # validated by pull-request.yml once the PR opens, same as any other PR.
-    branches-ignore: [ 'dependabot/**' ]
+    branches-ignore: ['dependabot/**']
   # Used for the destroy side instead of push-to-main: a plain push event
   # doesn't carry the name of the branch that was just merged, but a closed
   # PR does (github.event.pull_request.head.ref) — and that branch name is
   # what deploy used to name everything, so destroy needs it to find the
   # same resources again.
   pull_request:
-    types: [ closed ]
-    branches: [ main ]
+    types: [closed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       action:
@@ -24,15 +24,59 @@ on:
           - deploy
           - cleanup
 
+# Least privilege by default; the cleanup job raises contents to write
+# itself (to delete the merged branch).
+permissions:
+  contents: read
+
+# One run at a time per branch environment. Deploy (push) and cleanup
+# (PR closed) both resolve to the same branch name, so they queue behind
+# each other instead of racing on the same CloudFormation stack.
+# cancel-in-progress is off on purpose: cancelling a run mid-deploy or
+# mid-destroy can leave a stack half-updated.
+concurrency:
+  group: deploy-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       - name: Set up environment
         run: echo "Setting up test environment"
       - name: Run tests
         run: echo "Running tests"
+
+  # Gate for deploy: code (ESLint) and CloudFormation (cfn-lint) must be
+  # clean before anything is pushed to AWS.
+  lint:
+    if: |
+      (github.event_name == 'push') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'deploy')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint code
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format
+
+      - name: Lint CloudFormation templates
+        run: |
+          pip install cfn-lint
+          cfn-lint $(find infrastructure/cloudformation -name '*.yaml')
 
   # Deploys a dev environment for whatever was just pushed. Runs
   # automatically on every push, including to main — main is the
@@ -41,15 +85,16 @@ jobs:
   # scheme as any feature branch) in addition to the cleanup job below
   # destroying the merged feature branch's now-obsolete environment.
   deploy:
+    needs: lint
     if: |
       (github.event_name == 'push') ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'deploy')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v2
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -90,7 +135,7 @@ jobs:
 
       - name: Set up Node.js
         if: env.APP_TYPE == 'serverless'
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -98,12 +143,12 @@ jobs:
       - name: Create template bucket
         if: env.INFRA_TYPE == 'cloudformation'
         run: |
-            TIMESTAMP=$(date +%s)
-            TEMPLATE_BUCKET="${DEPLOY_NAME}-templates-${TIMESTAMP}"
-            echo "TEMPLATE_BUCKET=$TEMPLATE_BUCKET" >> $GITHUB_ENV
+          TIMESTAMP=$(date +%s)
+          TEMPLATE_BUCKET="${DEPLOY_NAME}-templates-${TIMESTAMP}"
+          echo "TEMPLATE_BUCKET=$TEMPLATE_BUCKET" >> $GITHUB_ENV
 
-            echo "Creating bucket: $TEMPLATE_BUCKET"
-            aws s3 mb s3://$TEMPLATE_BUCKET
+          echo "Creating bucket: $TEMPLATE_BUCKET"
+          aws s3 mb s3://$TEMPLATE_BUCKET
 
       - name: Upload templates to S3
         if: env.INFRA_TYPE == 'cloudformation'
@@ -118,8 +163,11 @@ jobs:
 
       # Plain AWS CLI rather than a wrapper action: the CLI's own
       # --parameter-overrides takes space-separated Key=Value tokens, so a
-      # multi-value parameter's internal comma (SubnetIds) is never
-      # ambiguous — no quoting workaround needed.
+      # multi-value parameter's internal comma is never ambiguous — no
+      # quoting workaround needed. Only parameters declared by
+      # main-template.yaml may be passed; it takes no SubnetIds (no
+      # nested stack uses subnets yet — add the parameter there first
+      # if one needs them).
       - name: Deploy CloudFormation stack
         if: env.INFRA_TYPE == 'cloudformation'
         run: |
@@ -129,7 +177,6 @@ jobs:
             --parameter-overrides \
               Environment=dev \
               VpcId="$VPC_ID" \
-              SubnetIds="$SUBNET_IDS" \
               TemplateBucket="$TEMPLATE_BUCKET" \
               DeploymentName="$DEPLOY_NAME" \
             --capabilities CAPABILITY_NAMED_IAM
@@ -144,36 +191,6 @@ jobs:
         if: env.INFRA_TYPE == 'cloudformation'
         run: |
           WEBSITE_URL=$(aws cloudformation describe-stacks --stack-name ${{ env.DEPLOY_NAME }} --query "Stacks[0].Outputs[?OutputKey=='WebsiteUrl'].OutputValue" --output text)
-          echo "Your website is available at: $WEBSITE_URL"
-
-      # --- Terraform ---
-      - name: Set up Terraform
-        if: env.INFRA_TYPE == 'terraform'
-        uses: hashicorp/setup-terraform@v4
-
-      # vpc_id/subnet_ids are passed explicitly
-      - name: Deploy Terraform resources
-        if: env.INFRA_TYPE == 'terraform'
-        run: |
-          cd infrastructure/terraform
-          SUBNET_IDS_JSON=$(printf '%s' "$SUBNET_IDS" | jq -Rc 'split(",")')
-          terraform init -backend-config=backend.hcl -backend-config="key=envs/${DEPLOY_NAME}/terraform.tfstate"
-          terraform apply -auto-approve \
-            -var="environment=dev" \
-            -var="project_name=${DEPLOY_NAME}" \
-            -var="vpc_id=${VPC_ID}" \
-            -var="subnet_ids=${SUBNET_IDS_JSON}"
-
-      - name: Upload website files (Terraform)
-        if: env.INFRA_TYPE == 'terraform'
-        run: |
-          BUCKET_NAME=$(cd infrastructure/terraform && terraform output -raw website_bucket_name)
-          aws s3 sync src/frontend/ s3://$BUCKET_NAME/
-
-      - name: Get CloudFront URL (Terraform)
-        if: env.INFRA_TYPE == 'terraform'
-        run: |
-          WEBSITE_URL=$(cd infrastructure/terraform && terraform output -raw website_url)
           echo "Your website is available at: $WEBSITE_URL"
 
       # --- Application type (independent of the infra-type steps above:
@@ -199,14 +216,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v2
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+      - uses: actions/checkout@v7
 
       - name: Read configuration
         id: config
@@ -228,6 +238,16 @@ jobs:
           echo "VPC_ID=$VPC_ID" >> $GITHUB_ENV
           echo "SUBNET_IDS=$SUBNET_IDS" >> $GITHUB_ENV
 
+      # Only needed when there is something to destroy, so it runs after
+      # the config check and is skipped when the project isn't initialized.
+      - name: Configure AWS credentials
+        if: steps.config.outputs.found == 'true'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
       # Recompute the exact same deployment name deploy used. BRANCH_NAME
       # comes from the merged PR's head branch when triggered by a closed
       # PR, or from whichever branch this was manually dispatched against —
@@ -245,30 +265,25 @@ jobs:
 
       - name: Set up Node.js
         if: env.APP_TYPE == 'serverless'
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
+
+      # Application layer first: it was deployed on top of the shared
+      # infra (VPC resources, security groups), so it must go before the
+      # infra it depends on. A failure here stops the run (default
+      # success() gating), leaving the infra intact for a retry.
+      - name: Destroy Serverless Framework resources
+        if: env.APP_TYPE == 'serverless'
+        uses: ./.github/actions/destroy-serverless
+        with:
+          environment: ${{ env.DEPLOY_NAME }}
 
       - name: Destroy CloudFormation resources
         if: env.INFRA_TYPE == 'cloudformation'
         uses: ./.github/actions/destroy-cloudformation
         with:
           project-name: ${{ env.DEPLOY_NAME }}
-
-      - name: Destroy Terraform resources
-        if: env.INFRA_TYPE == 'terraform'
-        uses: ./.github/actions/destroy-terraform
-        with:
-          environment: dev
-          deploy-name: ${{ env.DEPLOY_NAME }}
-          vpc-id: ${{ env.VPC_ID }}
-          subnet-ids: ${{ env.SUBNET_IDS }}
-
-      - name: Destroy Serverless Framework resources
-        if: env.APP_TYPE == 'serverless'
-        uses: ./.github/actions/destroy-serverless
-        with:
-          environment: ${{ env.DEPLOY_NAME }}
 
       - name: Application type has no automated destroy step
         if: env.APP_TYPE == 'container' || env.APP_TYPE == 'ec2'

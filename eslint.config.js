@@ -18,6 +18,6 @@ module.exports = [
   },
   prettierConfig,
   {
-    ignores: ['node_modules/**', '.terraform/**', 'coverage/**'],
+    ignores: ['node_modules/**', 'coverage/**'],
   },
 ];

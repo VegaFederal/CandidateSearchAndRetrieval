@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] `npm run lint` and `npm test` pass locally
-- [ ] Infrastructure changes were validated (`cfn-lint`, `terraform validate`, or both)
+- [ ] Infrastructure changes were validated (`cfn-lint`)
 - [ ] Any new AWS resources are tagged and destroyable via `manual-destroy.yml`
 - [ ] Docs updated if behavior or setup steps changed
