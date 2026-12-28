@@ -1,0 +1,65 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Persistent development storage for synthetic resumes
+
+Resources:
+  IncomingBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Stage
+          Value: incoming
+        - Key: Trust
+          Value: untrusted
+
+  ProcessedBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Stage
+          Value: processed
+        - Key: Trust
+          Value: trusted
+
+  FailedBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Stage
+          Value: failed
+        - Key: Trust
+          Value: untrusted
+
+Outputs:
+  IncomingBucketName:
+    Value: !Ref IncomingBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-IncomingBucketName'
+  ProcessedBucketName:
+    Value: !Ref ProcessedBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-ProcessedBucketName'
+  FailedBucketName:
+    Value: !Ref FailedBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-FailedBucketName'
