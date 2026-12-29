@@ -6,7 +6,16 @@ Full scope, requirements, data model, and timeline: [REQUIREMENTS.md](REQUIREMEN
 
 ## Status
 
-Infrastructure and CI/CD scaffolding are in place. The application is a placeholder: one example Lambda behind an HTTP API and a static `index.html`. Phase 1 features (ingestion, parsing, search, auth) are not implemented yet.
+The development upload endpoint issues five-minute presigned addresses. It has no sign-in or malware checks. Use synthetic files only. Deploy the shared storage stack before the application.
+
+In PowerShell, set `$baseUrl` to `https://` followed by the stack's `ApiEndpoint` domain, or use the deployed website address. Run:
+
+```powershell
+$upload = curl.exe --fail-with-body -sS -X POST "$baseUrl/api/uploads" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $upload.uploadUrl) { throw 'Upload initialization failed' }
+curl.exe --fail-with-body --upload-file '.\synthetic-resume.pdf' "$($upload.uploadUrl)"
+$upload.objectKey
+```
 
 ## Target architecture (Phase 1)
 
@@ -43,9 +52,8 @@ flowchart LR
 | Path                             | Contents                                                          |
 | -------------------------------- | ----------------------------------------------------------------- |
 | `infrastructure/cloudformation/` | `main-template.yaml` and nested stacks in `templates/`            |
-| `src/lambda/example-function/`   | Example Lambda handler (Node.js 22)                               |
+| `src/lambda/example-function/`   | Python Lambda issuing presigned uploads to Incoming                |
 | `src/frontend/`                  | Static site, synced to the website bucket on deploy               |
-| `tests/unit/`                    | Jest unit tests                                                   |
 | `scripts/compute-deploy-name.sh` | Deterministic per-branch resource name                            |
 | `scripts/org-defaults.env`       | Default region, VPC, and subnet IDs                               |
 | `config/project-config.json`     | Settings read by every workflow                                   |
@@ -55,14 +63,13 @@ flowchart LR
 
 ## Local development
 
-Requires Node.js 22.
+Requires Node.js 22 for repository tooling.
 
 ```bash
 npm ci
 npm run lint        # eslint .
 npm run format      # prettier --check .
 npm run format:fix  # prettier --write .
-npm test            # jest
 ```
 
 CloudFormation lint (matches CI):
@@ -90,7 +97,7 @@ cfn-lint $(find infrastructure/cloudformation -name '*.yaml')
 | Stack                 | Template               | Resources                                                                                                                                    |
 | --------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SecurityGroupsStack` | `security-groups.yaml` | `WebServerSecurityGroup` (80/443 inbound). Exported, not attached to any resource yet.                                                       |
-| `ApiStack`            | `api.yaml`             | Lambda (`nodejs22.x`), execution role, log group, HTTP API with `ANY /` and `ANY /{proxy+}` to the Lambda, `$default` stage with auto-deploy |
+| `ApiStack`            | `api.yaml`             | Python 3.13 Lambda, execution role, log group, and `POST /api/uploads` with auto-deploy |
 | `StaticWebsiteStack`  | `static-website.yaml`  | S3 bucket (AES256, versioned), CloudFront with OAC, default behavior to S3, `/api/*` behavior to the API origin                              |
 
 **Stack outputs:** `WebsiteBucketName`, `CloudFrontDistributionDomainName`, `WebsiteUrl`, `ApiEndpoint`, `WebServerSecurityGroupId`.
@@ -117,7 +124,7 @@ Nested templates must be in `s3://<bucket>/templates/` and the Lambda zip at `s3
 
 | Workflow             | Trigger                                                             | Jobs                                                                                                       |
 | -------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `pull-request.yml`   | PR to `main`                                                        | test, lint (ESLint, Prettier), security-scan (Trivy), infrastructure-validation (cfn-lint, Checkov), build |
+| `pull-request.yml`   | PR to `main`                                                        | lint (ESLint, Prettier), security-scan (Trivy), infrastructure-validation (cfn-lint, Checkov), build |
 | `main.yml`           | Push (except `dependabot/**`), PR closed to `main`, manual dispatch | `lint` then `deploy` on push or dispatch `deploy`; `cleanup` on merged PR or dispatch `cleanup`            |
 | `manual-destroy.yml` | Manual dispatch                                                     | Destroys `dev` or `prod` after typing `DESTROY`; runs in the matching GitHub Environment                   |
 

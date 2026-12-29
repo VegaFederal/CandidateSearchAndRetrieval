@@ -27,6 +27,11 @@ Parameters:
       nested stacks consistently, since AWS::StackName inside a nested stack
       refers to that nested stack's own auto-generated name, not this one.
 
+  StorageStackName:
+    Type: String
+    Default: csar-dev-storage
+    Description: Shared storage stack exporting the incoming bucket name
+
 Resources:
   # Security Groups Stack
   SecurityGroupsStack:
@@ -51,6 +56,9 @@ Resources:
         DeploymentName: !Ref DeploymentName
         LambdaCodeBucket: !Ref TemplateBucket
         LambdaCodeKey: lambda/example-function.zip
+        IncomingBucketName:
+          Fn::ImportValue:
+            Fn::Sub: '${StorageStackName}-IncomingBucketName'
       Tags:
         - Key: Environment
           Value: !Ref Environment
