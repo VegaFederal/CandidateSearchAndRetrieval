@@ -8,15 +8,6 @@ Full scope, requirements, data model, and timeline: [REQUIREMENTS.md](REQUIREMEN
 
 The development upload endpoint issues five-minute presigned addresses. It has no sign-in or malware checks. Use synthetic files only. Deploy the shared storage stack before the application.
 
-In PowerShell, set `$baseUrl` to `https://` followed by the stack's `ApiEndpoint` domain, or use the deployed website address. Run:
-
-```powershell
-$upload = curl.exe --fail-with-body -sS -X POST "$baseUrl/api/uploads" | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $upload.uploadUrl) { throw 'Upload initialization failed' }
-curl.exe --fail-with-body --upload-file '.\synthetic-resume.pdf' "$($upload.uploadUrl)"
-$upload.objectKey
-```
-
 ## Target architecture (Phase 1)
 
 ```mermaid
