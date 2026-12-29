@@ -43,7 +43,7 @@ flowchart LR
 | Path                             | Contents                                                          |
 | -------------------------------- | ----------------------------------------------------------------- |
 | `infrastructure/cloudformation/` | `main-template.yaml` and nested stacks in `templates/`            |
-| `src/lambda/example-function/`   | Python Lambda issuing presigned uploads to Incoming                |
+| `src/lambda/example-function/`   | Python Lambda issuing presigned uploads to Incoming               |
 | `src/frontend/`                  | Static site, synced to the website bucket on deploy               |
 | `scripts/compute-deploy-name.sh` | Deterministic per-branch resource name                            |
 | `scripts/org-defaults.env`       | Default region, VPC, and subnet IDs                               |
@@ -85,11 +85,11 @@ cfn-lint $(find infrastructure/cloudformation -name '*.yaml')
 
 **Nested stacks**
 
-| Stack                 | Template               | Resources                                                                                                                                    |
-| --------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SecurityGroupsStack` | `security-groups.yaml` | `WebServerSecurityGroup` (80/443 inbound). Exported, not attached to any resource yet.                                                       |
-| `ApiStack`            | `api.yaml`             | Python 3.13 Lambda, execution role, log group, and `POST /api/uploads` with auto-deploy |
-| `StaticWebsiteStack`  | `static-website.yaml`  | S3 bucket (AES256, versioned), CloudFront with OAC, default behavior to S3, `/api/*` behavior to the API origin                              |
+| Stack                 | Template               | Resources                                                                                                       |
+| --------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `SecurityGroupsStack` | `security-groups.yaml` | `WebServerSecurityGroup` (80/443 inbound). Exported, not attached to any resource yet.                          |
+| `ApiStack`            | `api.yaml`             | Python 3.13 Lambda, execution role, log group, and `POST /api/uploads` with auto-deploy                         |
+| `StaticWebsiteStack`  | `static-website.yaml`  | S3 bucket (AES256, versioned), CloudFront with OAC, default behavior to S3, `/api/*` behavior to the API origin |
 
 **Stack outputs:** `WebsiteBucketName`, `CloudFrontDistributionDomainName`, `WebsiteUrl`, `ApiEndpoint`, `WebServerSecurityGroupId`.
 
@@ -113,11 +113,11 @@ Nested templates must be in `s3://<bucket>/templates/` and the Lambda zip at `s3
 
 ### Workflows
 
-| Workflow             | Trigger                                                             | Jobs                                                                                                       |
-| -------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Workflow             | Trigger                                                             | Jobs                                                                                                 |
+| -------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `pull-request.yml`   | PR to `main`                                                        | lint (ESLint, Prettier), security-scan (Trivy), infrastructure-validation (cfn-lint, Checkov), build |
-| `main.yml`           | Push (except `dependabot/**`), PR closed to `main`, manual dispatch | `lint` then `deploy` on push or dispatch `deploy`; `cleanup` on merged PR or dispatch `cleanup`            |
-| `manual-destroy.yml` | Manual dispatch                                                     | Destroys `dev` or `prod` after typing `DESTROY`; runs in the matching GitHub Environment                   |
+| `main.yml`           | Push (except `dependabot/**`), PR closed to `main`, manual dispatch | `lint` then `deploy` on push or dispatch `deploy`; `cleanup` on merged PR or dispatch `cleanup`      |
+| `manual-destroy.yml` | Manual dispatch                                                     | Destroys `dev` or `prod` after typing `DESTROY`; runs in the matching GitHub Environment             |
 
 ### Deploy (`main.yml`)
 
