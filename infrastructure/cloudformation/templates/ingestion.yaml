@@ -1,0 +1,58 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Route incoming file notifications to this deployment's queue
+
+Parameters:
+  DeploymentName:
+    Type: String
+  IncomingBucketName:
+    Type: String
+
+Resources:
+  IncomingQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${DeploymentName}-incoming'
+      SqsManagedSseEnabled: true
+
+  IncomingQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref IncomingQueue
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt IncomingQueue.Arn
+            Condition:
+              ArnEquals:
+                # Construct the name so the policy can be installed before the rule.
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/${DeploymentName}-incoming'
+
+  IncomingRule:
+    Type: AWS::Events::Rule
+    DependsOn: IncomingQueuePolicy
+    Properties:
+      Name: !Sub '${DeploymentName}-incoming'
+      EventPattern:
+        source:
+          - aws.s3
+        detail-type:
+          - Object Created
+        detail:
+          bucket:
+            name:
+              - !Ref IncomingBucketName
+          object:
+            key:
+              - prefix: !Sub '${DeploymentName}/'
+      Targets:
+        - Id: IncomingQueue
+          Arn: !GetAtt IncomingQueue.Arn
+
+Outputs:
+  IncomingQueueUrl:
+    Value: !Ref IncomingQueue

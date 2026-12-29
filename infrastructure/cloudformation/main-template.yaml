@@ -63,6 +63,19 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  IngestionStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub https://s3.${AWS::Region}.amazonaws.com/${TemplateBucket}/templates/ingestion.yaml
+      Parameters:
+        DeploymentName: !Ref DeploymentName
+        IncomingBucketName:
+          Fn::ImportValue:
+            Fn::Sub: '${StorageStackName}-IncomingBucketName'
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
   # S3 and CloudFront Stack
   StaticWebsiteStack:
     Type: AWS::CloudFormation::Stack
@@ -77,6 +90,10 @@ Resources:
           Value: !Ref Environment
 
 Outputs:
+  IncomingQueueUrl:
+    Description: Branch queue for incoming file notifications
+    Value: !GetAtt IngestionStack.Outputs.IncomingQueueUrl
+
   WebServerSecurityGroupId:
     Description: Security Group ID for web servers
     Value: !GetAtt SecurityGroupsStack.Outputs.WebServerSecurityGroupId
