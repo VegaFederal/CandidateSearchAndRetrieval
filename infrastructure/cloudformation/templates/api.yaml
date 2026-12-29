@@ -23,6 +23,9 @@ Parameters:
     Type: String
     Description: S3 key of the Lambda deployment package (zip file)
 
+  IncomingBucketName:
+    Type: String
+
 Resources:
   FunctionLogGroup:
     Type: AWS::Logs::LogGroup
@@ -45,6 +48,13 @@ Resources:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
       Policies:
+        - PolicyName: WriteIncomingResumes
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${IncomingBucketName}/${DeploymentName}/*'
         - PolicyName: LambdaLogging
           PolicyDocument:
             Version: '2012-10-17'
@@ -63,8 +73,12 @@ Resources:
     DependsOn: FunctionLogGroup
     Properties:
       FunctionName: !Sub ${DeploymentName}-api-fn
-      Description: Example Lambda backing the /api/* route behind CloudFront
-      Runtime: nodejs22.x
+      Description: Issue temporary upload addresses for incoming resumes
+      Runtime: python3.13
+      Environment:
+        Variables:
+          UPLOAD_BUCKET: !Ref IncomingBucketName
+          UPLOAD_PREFIX: !Sub '${DeploymentName}/'
       Handler: index.handler
       Role: !GetAtt LambdaExecutionRole.Arn
       Code:
@@ -93,18 +107,11 @@ Resources:
       IntegrationUri: !GetAtt ExampleFunction.Arn
       PayloadFormatVersion: '2.0'
 
-  RootRoute:
+  UploadRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApi
-      RouteKey: 'ANY /'
-      Target: !Sub integrations/${LambdaIntegration}
-
-  ProxyRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref HttpApi
-      RouteKey: 'ANY /{proxy+}'
+      RouteKey: 'POST /api/uploads'
       Target: !Sub integrations/${LambdaIntegration}
 
   DefaultStage:

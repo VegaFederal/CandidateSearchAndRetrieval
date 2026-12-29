@@ -39,15 +39,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up environment
-        run: echo "Setting up test environment"
-      - name: Run tests
-        run: echo "Running tests"
-
   # Gate for deploy: code (ESLint) and CloudFormation (cfn-lint) must be
   # clean before anything is pushed to AWS.
   lint:
@@ -158,7 +149,7 @@ jobs:
         if: env.INFRA_TYPE == 'cloudformation'
         run: |
           cd src/lambda/example-function
-          zip -r /tmp/example-function.zip .
+          zip /tmp/example-function.zip index.py
           aws s3 cp /tmp/example-function.zip s3://$TEMPLATE_BUCKET/lambda/example-function.zip
 
       # Plain AWS CLI rather than a wrapper action: the CLI's own
