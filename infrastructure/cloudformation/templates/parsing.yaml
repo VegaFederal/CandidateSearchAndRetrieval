@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Resume parsing Lambdas
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - test
+      - prod
+    Description: The deployment environment
+
+  DeploymentName:
+    Type: String
+    Description: Short, unique, AWS-safe identifier for this deployment
+
+Resources:
+  DetectFileTypeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${DeploymentName}-detect-type
+      RetentionInDays: 14
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  DetectFileTypeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${DeploymentName}-detect-type-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LambdaLogging
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${DeploymentName}-detect-type:*
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  DetectFileTypeFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: DetectFileTypeLogGroup
+    Properties:
+      FunctionName: !Sub ${DeploymentName}-detect-type
+      Description: Placeholder for resume file-type detection
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt DetectFileTypeRole.Arn
+      Timeout: 10
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return {"status": "ok", "message": "parsing stack works"}
+      Tags:
+        - Key: Name
+          Value: !Sub ${DeploymentName}-detect-type
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  DetectFileTypeFunctionName:
+    Description: Name of the file-type detection Lambda
+    Value: !Ref DetectFileTypeFunction
