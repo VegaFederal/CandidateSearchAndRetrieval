@@ -1,0 +1,18 @@
+@import 'tailwindcss' source('.');
+@import '../shared/styles/theme.css';
+
+.panel {
+  @apply rounded-2xl border border-line bg-white shadow-[0_2px_5px_#00183706];
+}
+
+@layer components {
+  .nav-item {
+    @apply flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm whitespace-nowrap font-medium text-vega-dark-blue;
+  }
+  .nav-item:hover {
+    @apply text-vega-red bg-vega-pink/10;
+  }
+  .nav-item-active {
+    @apply bg-vega-pink/15 font-semibold text-vega-crimson;
+  }
+}

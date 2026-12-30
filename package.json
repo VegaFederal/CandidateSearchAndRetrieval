@@ -6,14 +6,32 @@
   "scripts": {
     "lint": "eslint .",
     "format": "prettier --check .",
-    "format:fix": "prettier --write ."
+    "format:fix": "prettier --write .",
+    "dev": "npm run dev:sandbox --",
+    "build": "npm run build:sandbox",
+    "preview": "npm run preview:sandbox --",
+    "dev:sandbox": "vite",
+    "build:sandbox": "tsc --noEmit && vite build",
+    "preview:sandbox": "vite preview"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.0",
     "jest": "^30.5.2",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

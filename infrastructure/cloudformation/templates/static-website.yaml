@@ -128,6 +128,9 @@ Outputs:
     Description: S3 Bucket for website content
     Value: !Ref WebsiteBucket
 
+  CloudFrontDistributionId:
+    Value: !GetAtt CloudFrontDistribution.Id
+
   CloudFrontDistributionDomainName:
     Description: CloudFront Distribution Domain Name
     Value: !GetAtt CloudFrontDistribution.DomainName
