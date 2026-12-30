@@ -76,6 +76,17 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  ParsingStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub https://s3.${AWS::Region}.amazonaws.com/${TemplateBucket}/templates/parsing.yaml
+      Parameters:
+        Environment: !Ref Environment
+        DeploymentName: !Ref DeploymentName
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
   # S3 and CloudFront Stack
   StaticWebsiteStack:
     Type: AWS::CloudFormation::Stack
@@ -93,6 +104,10 @@ Outputs:
   IncomingQueueUrl:
     Description: Branch queue for incoming file notifications
     Value: !GetAtt IngestionStack.Outputs.IncomingQueueUrl
+
+  DetectFileTypeFunctionName:
+    Description: Placeholder parsing Lambda
+    Value: !GetAtt ParsingStack.Outputs.DetectFileTypeFunctionName
 
   WebServerSecurityGroupId:
     Description: Security Group ID for web servers
