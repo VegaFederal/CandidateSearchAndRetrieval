@@ -7,6 +7,12 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: ['*']
+            AllowedMethods: [PUT]
+            AllowedHeaders: ['*']
+            MaxAge: 3600
       # Each branch owns its routing rule on the default EventBridge bus.
       NotificationConfiguration:
         EventBridgeConfiguration:
