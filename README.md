@@ -44,7 +44,8 @@ flowchart LR
 | -------------------------------- | ----------------------------------------------------------------- |
 | `infrastructure/cloudformation/` | `main-template.yaml` and nested stacks in `templates/`            |
 | `src/lambda/example-function/`   | Python Lambda issuing presigned uploads to Incoming               |
-| `src/frontend/`                  | Static site, synced to the website bucket on deploy               |
+| `src/frontend/sandbox/`          | Dev-only React application                                        |
+| `src/frontend/shared/`           | Vega assets, Manrope fonts, theme and common control styles       |
 | `scripts/compute-deploy-name.sh` | Deterministic per-branch resource name                            |
 | `scripts/org-defaults.env`       | Default region, VPC, and subnet IDs                               |
 | `config/project-config.json`     | Settings read by every workflow                                   |
@@ -54,7 +55,15 @@ flowchart LR
 
 ## Local development
 
-Requires Node.js 22 for repository tooling.
+Use Node.js 24 to match the frontend workflows.
+
+Run `npm ci` once, then use `npm run dev:sandbox` to start the static UI.
+Run `npm run build:sandbox` before `npm run preview:sandbox` to preview the compiled site.
+The shorter `dev`, `build`, and `preview` scripts default to the sandbox.
+
+Future admin and public sites will live in `src/frontend/admin/` and
+`src/frontend/public/` with separate build outputs. Keep application-specific
+components in each site and reusable assets and styles in `src/frontend/shared/`.
 
 ```bash
 npm ci
@@ -123,10 +132,10 @@ Nested templates must be in `s3://<bucket>/templates/` and the Lambda zip at `s3
 
 1. `lint`: `npm run lint`, `npm run format`, `cfn-lint`. Failure blocks deploy.
 2. Read `config/project-config.json` (`infraType`, `applicationType`, `vpcId`).
-3. Compute `DEPLOY_NAME`.
+3. Compute `DEPLOY_NAME` and build the developer sandbox with `npm run build:sandbox`.
 4. Create `${DEPLOY_NAME}-templates-<timestamp>` bucket; upload nested templates and the zipped Lambda.
 5. `aws cloudformation deploy` with `CAPABILITY_NAMED_IAM`.
-6. Sync `src/frontend/` to the website bucket and print the CloudFront URL.
+6. Sync only `dist/sandbox/` to the website bucket, invalidate CloudFront and print the site URL.
 7. If `applicationType` is `serverless`, run `serverless deploy`. It is empty in this repo, so the step is skipped.
 
 ### Cleanup

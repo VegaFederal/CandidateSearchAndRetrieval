@@ -121,6 +121,9 @@ Outputs:
     Export:
       Name: !Sub ${AWS::StackName}-WebsiteBucketName
 
+  CloudFrontDistributionId:
+    Value: !GetAtt StaticWebsiteStack.Outputs.CloudFrontDistributionId
+
   CloudFrontDistributionDomainName:
     Description: CloudFront Distribution Domain Name
     Value: !GetAtt StaticWebsiteStack.Outputs.CloudFrontDistributionDomainName

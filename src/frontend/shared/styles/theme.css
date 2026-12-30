@@ -1,0 +1,75 @@
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 200;
+  font-display: swap;
+  src: url('../assets/fonts/Manrope-ExtraLight.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 300;
+  font-display: swap;
+  src: url('../assets/fonts/Manrope-Light.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/Manrope-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/Manrope-Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/Manrope-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/Manrope-Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 800;
+  font-display: swap;
+  src: url('../assets/fonts/Manrope-ExtraBold.ttf') format('truetype');
+}
+
+@theme {
+  --font-manrope: 'Manrope', sans-serif;
+  --color-vega-blue: #001837;
+  --color-vega-dark-blue: #0b264f;
+  --color-vega-red: #dd004a;
+  --color-vega-crimson: #c20042;
+  --color-vega-pink: #ff87ac;
+  --color-vega-off-white: #faf9f6;
+  --color-vega-light-gray: #f2f2f7;
+  --color-muted: #57667b;
+  --color-line: #dfe3ea;
+}
+
+body {
+  @apply font-manrope bg-vega-off-white text-vega-blue antialiased;
+}
+
+@layer components {
+  .btn-primary,
+  .btn-secondary {
+    @apply flex items-center gap-2 rounded-lg text-sm transition-colors disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply bg-vega-red px-5 py-3 font-semibold text-white enabled:hover:bg-vega-crimson;
+  }
+  .btn-secondary {
+    @apply border border-line px-3 py-2 font-medium enabled:hover:text-vega-red;
+  }
+  .form-input {
+    @apply rounded-lg border border-line bg-white px-3 py-2 text-vega-blue focus-visible:outline-2 focus-visible:outline-vega-red disabled:bg-vega-light-gray;
+  }
+}

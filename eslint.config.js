@@ -18,6 +18,6 @@ module.exports = [
   },
   prettierConfig,
   {
-    ignores: ['node_modules/**', 'coverage/**'],
+    ignores: ['node_modules/**', 'coverage/**', 'dist/**'],
   },
 ];

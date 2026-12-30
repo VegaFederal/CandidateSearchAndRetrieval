@@ -52,7 +52,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install dependencies
@@ -125,12 +125,17 @@ jobs:
           echo "Deployment name: $DEPLOY_NAME"
 
       - name: Set up Node.js
-        if: env.APP_TYPE == 'serverless'
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       # --- CloudFormation ---
+      - name: Build developer sandbox
+        if: env.INFRA_TYPE == 'cloudformation'
+        run: |
+          npm ci
+          npm run build:sandbox
+
       - name: Create template bucket
         if: env.INFRA_TYPE == 'cloudformation'
         run: |
@@ -172,11 +177,17 @@ jobs:
               DeploymentName="$DEPLOY_NAME" \
             --capabilities CAPABILITY_NAMED_IAM
 
-      - name: Upload website files
+      - name: Upload developer sandbox
         if: env.INFRA_TYPE == 'cloudformation'
         run: |
           BUCKET_NAME=$(aws cloudformation describe-stacks --stack-name ${{ env.DEPLOY_NAME }} --query "Stacks[0].Outputs[?OutputKey=='WebsiteBucketName'].OutputValue" --output text)
-          aws s3 sync src/frontend/ s3://$BUCKET_NAME/
+          aws s3 sync dist/sandbox/ "s3://$BUCKET_NAME/"
+
+      - name: Invalidate sandbox CloudFront cache
+        if: env.INFRA_TYPE == 'cloudformation'
+        run: |
+          DISTRIBUTION_ID=$(aws cloudformation describe-stacks --stack-name "$DEPLOY_NAME" --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDistributionId'].OutputValue" --output text)
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/*"
 
       - name: Get CloudFront URL
         if: env.INFRA_TYPE == 'cloudformation'
